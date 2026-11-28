@@ -1,11 +1,16 @@
 import streamlit as st
 from dotenv import load_dotenv
+import logging
 import os
 from movie_search import get_relevant_movies
 from fastembed import TextEmbedding
 
 load_dotenv()
+import groq
 from groq import Groq
+
+# Groq retires models over time; override via env var or Streamlit secrets.
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
 MODEL_OPTIONS = {
     "Nomic-embed-text-v1.5": {
@@ -116,10 +121,15 @@ if user_prompt := st.chat_input():
     Answer:"""
 
     with st.spinner("Generating response..."):
-        response = client.chat.completions.create(
-            messages=[{"role": "user", "content": prompt_template}],
-            model="llama-3.3-70b-versatile",
-        )
+        try:
+            response = client.chat.completions.create(
+                messages=[{"role": "user", "content": prompt_template}],
+                model=GROQ_MODEL,
+            )
+        except groq.APIError as error:
+            logging.exception("Groq request failed for model %s", GROQ_MODEL)
+            st.error(f"Could not generate a response with the model '{GROQ_MODEL}' ({type(error).__name__}). Please try again later.")
+            st.stop()
 
     answer = response.choices[0].message.content
     st.session_state.messages.append({"role": "assistant", "content": answer})
